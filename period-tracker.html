@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>月記</title>
 <style>
@@ -587,6 +587,7 @@
     $('fEnd').value = p && p.end ? p.end : '';
     $('fStart').max = state.today;
     $('fEnd').max = state.today;
+    $('fEnd').min = $('fStart').value;
     setFlow(p ? p.flow : null);
     $('fNote').value = p ? p.note : '';
     $('formDelete').hidden = !p;
@@ -889,7 +890,19 @@
   });
   // Keep "today" correct if the page stays open past midnight.
   setInterval(refreshToday, 30000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshToday(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) return;
+    refreshToday();
+    var latest = loadPeriods();
+    if (JSON.stringify(latest) !== JSON.stringify(state.periods)) {
+      state.periods = latest;
+      state.undo = null;
+      render();
+    }
+  });
+  // Web copy only: keep an offline copy of the app. Records are never sent anywhere.
+  if (location.protocol !== 'file:' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
 
   /* ---------- Start ---------- */
   refreshToday();
