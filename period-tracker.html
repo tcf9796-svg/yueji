@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>月記</title>
+<style>
+  :root {
+    --ink: #1f2328;
+    --muted: #59606a;
+    --line: #d6d9de;
+    --bg: #faf8f7;
+    --card: #ffffff;
+    --rose: #a8194a;
+    --rose-dark: #7d1037;
+    --rose-soft: #fbe7ee;
+    --err-bg: #fdecec;
+    --err-ink: #8a1111;
+    --ok-bg: #eaf5ee;
+    --ok-ink: #135d2e;
+    --focus: #1a56db;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", "Noto Sans TC", "Heiti TC", system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  main { max-width: 480px; margin: 0 auto; padding: 12px 12px 40px; }
+  h1 { font-size: 1.5rem; margin: 4px 0 12px; letter-spacing: .1em; }
+  h2 { font-size: 1.1rem; margin: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, .cal-day:focus-visible {
+    outline: 3px solid var(--focus); outline-offset: 2px;
+  }
+  .btn {
+    border: 1px solid var(--line); background: #fff; border-radius: 10px;
+    padding: 10px 14px; min-height: 44px;
+  }
+  .btn-primary { background: var(--rose); border-color: var(--rose); color: #fff; font-weight: 700; }
+  .btn-primary:hover { background: var(--rose-dark); }
+  .btn-danger { background: #fff; border-color: var(--err-ink); color: var(--err-ink); }
+  .btn-danger-solid { background: var(--err-ink); border-color: var(--err-ink); color: #fff; font-weight: 700; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-main { width: 100%; font-size: 1.25rem; min-height: 56px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row > .grow { flex: 1 1 auto; }
+  .hint { color: var(--muted); font-size: .9rem; margin: 8px 0 0; }
+
+  #status:empty { display: none; }
+  #status, .msg {
+    border-radius: 10px; padding: 10px 12px; margin-top: 10px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .msg:empty { display: none; }
+  .is-ok { background: var(--ok-bg); color: var(--ok-ink); }
+  .is-err { background: var(--err-bg); color: var(--err-ink); }
+  .is-info { background: #eef1f5; color: var(--ink); }
+  #status .text, .msg .text { flex: 1 1 12em; }
+  #status button { min-height: 36px; padding: 4px 12px; }
+
+  /* Calendar */
+  .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .cal-nav { display: flex; gap: 6px; }
+  .cal-nav .btn { padding: 6px 10px; min-height: 40px; font-size: .95rem; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .wd { text-align: center; font-size: .8rem; color: var(--muted); padding: 2px 0; }
+  .cal-blank { min-height: 48px; }
+  .cal-day {
+    position: relative; min-height: 48px; padding: 2px 0 0; border: 1px solid transparent;
+    border-radius: 8px; background: transparent; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-start; font-size: 1rem; line-height: 1.2;
+  }
+  .cal-day:hover:not(:disabled) { border-color: var(--line); }
+  .cal-day .num { font-variant-numeric: tabular-nums; }
+  .cal-day .mark { font-size: .7rem; line-height: 1; height: .8rem; }
+  .cal-day .tag { font-size: .62rem; line-height: 1; font-weight: 700; }
+  .cal-day.is-future { color: #a3a8af; cursor: default; }
+  /* Recorded day: solid fill + white dot (shape, not only color) */
+  .cal-day.is-period { background: var(--rose); color: #fff; font-weight: 700; }
+  .cal-day.is-period:hover { background: var(--rose-dark); }
+  /* Today: thick dark frame + the word 今天 */
+  .cal-day.is-today { border: 3px solid var(--ink); }
+  .cal-day.is-today.is-period { box-shadow: inset 0 0 0 2px #fff; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: .85rem; color: var(--muted); margin-top: 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; font-size: .6rem; }
+  .sw-today { border: 3px solid var(--ink); }
+  .sw-period { background: var(--rose); color: #fff; }
+  #monthEmpty { margin-top: 8px; }
+
+  /* History */
+  #history { list-style: none; margin: 8px 0 0; padding: 0; }
+  #history li + li { margin-top: 6px; }
+  .hist-btn {
+    width: 100%; text-align: left; border: 1px solid var(--line); background: #fff;
+    border-radius: 10px; padding: 10px 12px; display: block;
+  }
+  .hist-btn:hover { border-color: var(--rose); }
+  .hist-range { font-weight: 700; }
+  .hist-meta { color: var(--muted); font-size: .9rem; }
+  .badge { display: inline-block; border: 1px solid var(--rose); color: var(--rose); border-radius: 999px; padding: 0 8px; font-size: .8rem; font-weight: 700; margin-left: 4px; }
+  .hist-note { font-size: .9rem; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+
+  /* Dialogs */
+  dialog {
+    width: min(440px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
+    border: none; border-radius: 14px; padding: 16px; color: var(--ink);
+  }
+  dialog::backdrop { background: rgba(20, 20, 25, .45); }
+  dialog h2 { margin-bottom: 12px; }
+  .field { margin-bottom: 14px; }
+  .field > label, .field > .lbl { display: block; font-weight: 700; margin-bottom: 4px; }
+  .req { color: var(--err-ink); font-weight: 400; font-size: .85rem; }
+  .opt { color: var(--muted); font-weight: 400; font-size: .85rem; }
+  input[type="date"], textarea {
+    font: inherit; width: 100%; max-width: 100%; padding: 8px 10px; border: 1px solid #9aa1ab;
+    border-radius: 8px; background: #fff; color: var(--ink); min-height: 44px;
+  }
+  textarea { min-height: 80px; resize: vertical; }
+  .date-row { display: flex; gap: 8px; align-items: stretch; }
+  .date-row input { flex: 1 1 auto; min-width: 0; }
+  .date-row .btn { flex: 0 0 auto; padding: 6px 10px; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
+  .seg legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
+  .seg label {
+    flex: 1 1 0; min-width: 56px; text-align: center; border: 1px solid #9aa1ab; border-radius: 8px;
+    padding: 8px 4px; min-height: 44px; cursor: pointer; user-select: none;
+  }
+  .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .seg input:checked + span::before { content: "✓ "; }
+  .seg label:has(input:checked) { background: var(--rose-soft); border: 2px solid var(--rose); font-weight: 700; }
+  .seg label:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .dlg-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .dlg-actions .spacer { flex: 1 1 auto; }
+  .confirm { border: 2px solid var(--err-ink); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
+  .confirm[hidden] { display: none; }
+  .confirm p { margin: 0 0 8px; }
+  dialog { max-width: none; }
+  @media (max-width: 400px) {
+    main { padding: 8px 4px 32px; }
+    .card { padding: 10px 6px; border-radius: 12px; }
+    .cal-grid { gap: 2px; }
+    .cal-nav .btn { padding: 6px 8px; }
+    dialog { width: calc(100vw - 8px); padding: 12px; }
+  }
+  .privacy { color: var(--muted); font-size: .85rem; text-align: center; margin: 4px 8px 0; }
+  .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>月記</h1>
+
+  <div id="loadBanner" class="msg is-err" role="alert"></div>
+
+  <section class="card" aria-labelledby="mainTitle">
+    <h2 id="mainTitle" class="visually-hidden">今天的紀錄</h2>
+    <button id="mainBtn" type="button" class="btn btn-primary btn-main">今天來了</button>
+    <p id="mainHint" class="hint"></p>
+    <div class="row" style="margin-top:10px">
+      <button id="backfillBtn" type="button" class="btn grow">補登紀錄</button>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="card" aria-labelledby="calTitle">
+    <div class="cal-head">
+      <h2 id="calTitle" aria-live="polite"></h2>
+      <div class="cal-nav">
+        <button id="prevBtn" type="button" class="btn">上個月</button>
+        <button id="thisBtn" type="button" class="btn">本月</button>
+        <button id="nextBtn" type="button" class="btn">下個月</button>
+      </div>
+    </div>
+    <div id="calGrid" class="cal-grid"></div>
+    <p id="monthEmpty" class="hint" hidden>這個月沒有紀錄。</p>
+    <div class="legend" aria-hidden="true">
+      <span><i class="sw sw-today"></i>粗框＋「今天」＝今天</span>
+      <span><i class="sw sw-period">●</i>實心＋圓點＝經期</span>
+    </div>
+    <p class="hint">點有紀錄的日子可以修改；點其他過去的日子可以從那天補登。</p>
+  </section>
+
+  <section class="card" aria-labelledby="histTitle">
+    <h2 id="histTitle">歷史紀錄</h2>
+    <ul id="history"></ul>
+    <p id="histEmpty" class="hint" hidden>還沒有任何紀錄。按「今天來了」或「補登紀錄」開始。</p>
+    <div class="row" style="margin-top:10px">
+      <button id="icsBtn" type="button" class="btn grow">加到手機行事曆（匯出 .ics 檔）</button>
+    </div>
+    <p class="hint">會存下一個行事曆檔，在手機上打開它就能加入行事曆，事件名稱只寫「月記」。如果行事曆有同步到 Google 或 iCloud，這些日期也會一起上傳。</p>
+  </section>
+
+  <p class="privacy">紀錄只存在這台裝置的這個瀏覽器裡，清除瀏覽器資料可能會讓紀錄消失。</p>
+</main>
+
+<!-- End-date dialog -->
+<dialog id="endDlg" aria-labelledby="endTitle">
+  <form id="endForm" novalidate>
+    <h2 id="endTitle">記錄結束日</h2>
+    <p id="endInfo" class="hint" style="margin-top:0"></p>
+    <div class="field">
+      <label for="endDate">最後一天流血是哪一天？</label>
+      <div class="date-row">
+        <input id="endDate" type="date" required>
+        <button type="button" class="btn" data-set-end="0">今天</button>
+        <button type="button" class="btn" data-set-end="-1">昨天</button>
+      </div>
+      <p class="hint">忘了記也沒關係，可以選比較早的日期。</p>
+    </div>
+    <div id="endMsg" class="msg is-err" role="alert"></div>
+    <div class="dlg-actions">
+      <button id="endSave" type="submit" class="btn btn-primary">儲存結束日</button>
+      <button type="button" class="btn" data-close>取消</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Add / edit dialog -->
+<dialog id="formDlg" aria-labelledby="formTitle">
+  <form id="recForm" novalidate>
+    <h2 id="formTitle">補登紀錄</h2>
+    <div class="field">
+      <label for="fStart">開始日 <span class="req">（必填）</span></label>
+      <input id="fStart" type="date" required>
+    </div>
+    <div class="field">
+      <label for="fEnd">結束日 <span class="opt">（選填，留空表示還在進行中）</span></label>
+      <div class="date-row">
+        <input id="fEnd" type="date">
+        <button id="fEndClear" type="button" class="btn">清除</button>
+      </div>
+    </div>
+    <div class="field">
+      <fieldset class="seg">
+        <legend>量 <span class="opt">（選填）</span></legend>
+        <label><input type="radio" name="flow" value=""><span>不填</span></label>
+        <label><input type="radio" name="flow" value="少"><span>少</span></label>
+        <label><input type="radio" name="flow" value="中"><span>中</span></label>
+        <label><input type="radio" name="flow" value="多"><span>多</span></label>
+      </fieldset>
+    </div>
+    <div class="field">
+      <label for="fNote">備註 <span class="opt">（選填，最多 500 字）</span></label>
+      <textarea id="fNote" maxlength="500"></textarea>
+    </div>
+    <div id="formMsg" class="msg is-err" role="alert"></div>
+    <div class="dlg-actions">
+      <button id="formSave" type="submit" class="btn btn-primary">儲存</button>
+      <button type="button" class="btn" data-close>取消</button>
+      <span class="spacer"></span>
+      <button id="formDelete" type="button" class="btn btn-danger">刪除</button>
+    </div>
+    <div id="confirmBox" class="confirm" hidden>
+      <p id="confirmText"></p>
+      <div class="row">
+        <button id="confirmYes" type="button" class="btn btn-danger-solid">確定刪除</button>
+        <button id="confirmNo" type="button" class="btn">不要刪除</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Constants & state ---------- */
+  var STORAGE_KEY = 'yueji.periods.v1';   // data format: { version: 1, periods: [...] }
+  var FLOWS = ['少', '中', '多'];
+  var WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+  var OPEN_END = '9999-12-31';            // stands in for "no end yet" when checking overlaps
+
+  var state = {
+    periods: [],
+    today: '',
+    viewY: 0,
+    viewM: 0,          // 0–11
+    undo: null,        // { before: [...], after: [...] }
+    busy: false,
+    blockWrites: false,
+    editingId: null    // null = new record
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- Date helpers (all dates are local "YYYY-MM-DD" strings) ---------- */
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function localToday() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function parseYMD(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    if (!m) return null;
+    var y = +m[1], mo = +m[2], d = +m[3];
+    var t = Date.UTC(y, mo - 1, d);
+    var dt = new Date(t);
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+    return dt;
+  }
+  function isValidDate(s) { return parseYMD(s) !== null; }
+  function dayIndex(s) { return Math.round(parseYMD(s).getTime() / 86400000); }
+  function fromDayIndex(n) {
+    var d = new Date(n * 86400000);
+    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+  }
+  function addDays(s, k) { return fromDayIndex(dayIndex(s) + k); }
+  /* Counts both the first and the last day. */
+  function durationDays(a, b) { return dayIndex(b) - dayIndex(a) + 1; }
+  function fmt(s, opts) {
+    var d = parseYMD(s);
+    opts = opts || {};
+    var out = '';
+    if (opts.year !== false) out += d.getUTCFullYear() + '年';
+    out += (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日';
+    if (opts.weekday) out += '（' + WEEKDAYS[d.getUTCDay()] + '）';
+    return out;
+  }
+  function fmtRange(p) {
+    var sameYear = p.end && p.end.slice(0, 4) === p.start.slice(0, 4);
+    return fmt(p.start) + ' – ' + (p.end ? fmt(p.end, { year: !sameYear }) : '進行中');
+  }
+
+  /* ---------- Storage ---------- */
+  function newId() {
+    return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+  function normalize(p) {
+    if (!p || typeof p !== 'object' || !isValidDate(p.start)) return null;
+    var end = isValidDate(p.end) && p.end >= p.start ? p.end : null;
+    return {
+      id: typeof p.id === 'string' && p.id ? p.id : newId(),
+      start: p.start,
+      end: end,
+      flow: FLOWS.indexOf(p.flow) >= 0 ? p.flow : null,
+      note: typeof p.note === 'string' ? p.note : '',
+      createdAt: typeof p.createdAt === 'string' ? p.createdAt : new Date().toISOString(),
+      updatedAt: typeof p.updatedAt === 'string' ? p.updatedAt : new Date().toISOString()
+    };
+  }
+  function sortPeriods(list) {
+    return list.slice().sort(function (a, b) { return a.start < b.start ? 1 : a.start > b.start ? -1 : 0; });
+  }
+  function showLoadBanner(text) { $('loadBanner').textContent = text; }
+
+  function loadPeriods() {
+    var raw;
+    try {
+      raw = window.localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      showLoadBanner('這個瀏覽器不允許儲存資料，紀錄將無法保存。請改用 Edge 或 Chrome 開啟，或檢查瀏覽器的隱私設定。');
+      return [];
+    }
+    if (raw === null || raw === '') return [];
+    try {
+      var data = JSON.parse(raw);
+      var list = Array.isArray(data) ? data : (data && data.periods);
+      if (!Array.isArray(list)) throw new Error('bad shape');
+      var seen = {};
+      return sortPeriods(list.map(normalize).filter(function (p) {
+        if (!p || seen[p.id]) return false;
+        seen[p.id] = true;
+        return true;
+      }));
+    } catch (e) {
+      // Keep the unreadable data instead of overwriting it.
+      try {
+        window.localStorage.setItem(STORAGE_KEY + '.unreadable-' + Date.now(), raw);
+        showLoadBanner('原本的紀錄格式無法讀取，已另外保留一份備份，畫面從空白開始。');
+      } catch (e2) {
+        state.blockWrites = true;
+        showLoadBanner('原本的紀錄格式無法讀取，而且無法建立備份。為了不覆蓋舊資料，目前暫停儲存。');
+      }
+      return [];
+    }
+  }
+
+  /* Throws if the browser refuses to save. */
+  function writePeriods(list) {
+    if (state.blockWrites) throw new Error('writes blocked');
+    var json = JSON.stringify({ version: 1, periods: list });
+    window.localStorage.setItem(STORAGE_KEY, json);
+    if (window.localStorage.getItem(STORAGE_KEY) !== json) throw new Error('verify failed');
+  }
+
+  /* Save a new list; returns true on success. Nothing in memory changes on failure. */
+  function commit(newList, message) {
+    var before = state.periods;
+    var sorted = sortPeriods(newList);
+    try {
+      writePeriods(sorted);
+    } catch (e) {
+      return false;
+    }
+    state.periods = sorted;
+    state.undo = { before: before, after: sorted };
+    showStatus('ok', message, [{ label: '復原', onClick: undoLast }]);
+    render();
+    return true;
+  }
+
+  function undoLast() {
+    var u = state.undo;
+    if (!u || state.periods !== u.after) {
+      showStatus('info', '這個動作已無法復原。');
+      return;
+    }
+    try {
+      writePeriods(u.before);
+    } catch (e) {
+      showStatus('err', '復原失敗：瀏覽器無法儲存資料。', [{ label: '再試一次', onClick: undoLast }]);
+      return;
+    }
+    state.periods = u.before;
+    state.undo = null;
+    showStatus('info', '已復原。');
+    render();
+  }
+
+  var SAVE_FAIL = '儲存失敗：瀏覽器不允許儲存，或儲存空間已滿。你填的內容還在，可以再按一次儲存。';
+
+  /* ---------- Rules ---------- */
+  function findOpen() {
+    for (var i = 0; i < state.periods.length; i++) if (!state.periods[i].end) return state.periods[i];
+    return null;
+  }
+  function findCovering(date) {
+    for (var i = 0; i < state.periods.length; i++) {
+      var p = state.periods[i];
+      if (p.start <= date && date <= (p.end || state.today)) return p;
+    }
+    return null;
+  }
+  /* Returns an error message, or null if the candidate is OK. */
+  function validate(c, selfId) {
+    var today = state.today;
+    if (!c.start) return '請選擇開始日。';
+    if (!isValidDate(c.start)) return '開始日的日期不正確。';
+    if (c.start > today) return '開始日不能是未來的日期。';
+    if (c.end) {
+      if (!isValidDate(c.end)) return '結束日的日期不正確。';
+      if (c.end > today) return '結束日不能是未來的日期。';
+      if (c.end < c.start) return '結束日不能早於開始日。';
+    }
+    if (c.note && c.note.length > 500) return '備註最多 500 字。';
+    var cEnd = c.end || OPEN_END;
+    for (var i = 0; i < state.periods.length; i++) {
+      var o = state.periods[i];
+      if (o.id === selfId) continue;
+      var oEnd = o.end || OPEN_END;
+      if (c.start <= oEnd && o.start <= cEnd) {
+        if (!c.end && o.start > c.start) {
+          return '之後已經有「' + fmtRange(o) + '」的紀錄，請填寫這次的結束日。';
+        }
+        if (!o.end) {
+          return '和進行中的紀錄（' + fmt(o.start) + ' 開始）重疊。請先記錄那次的結束日，或調整日期。';
+        }
+        return '日期和「' + fmtRange(o) + '」的紀錄重疊，請調整。';
+      }
+    }
+    return null;
+  }
+
+  /* ---------- Status line ---------- */
+  function showStatus(kind, text, actions) {
+    var box = $('status');
+    box.className = kind === 'ok' ? 'is-ok' : kind === 'err' ? 'is-err' : 'is-info';
+    box.textContent = '';
+    var span = document.createElement('span');
+    span.className = 'text';
+    span.textContent = text;
+    box.appendChild(span);
+    (actions || []).forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn';
+      b.textContent = a.label;
+      b.addEventListener('click', a.onClick);
+      box.appendChild(b);
+    });
+  }
+  function setMsg(el, text) { el.textContent = text || ''; }
+
+  /* Ignore extra taps that arrive while an action is being handled. */
+  function guarded(fn) {
+    return function (ev) {
+      if (state.busy) { if (ev) ev.preventDefault(); return; }
+      state.busy = true;
+      try { fn(ev); } finally {
+        setTimeout(function () { state.busy = false; }, 350);
+      }
+    };
+  }
+
+  /* ---------- Main action ---------- */
+  function onMainAction() {
+    refreshToday();
+    var open = findOpen();
+    if (open) { openEndDialog(open); return; }
+    var today = state.today;
+    if (findCovering(today)) {
+      showStatus('info', '今天已經在紀錄裡了。');
+      return;
+    }
+    var now = new Date().toISOString();
+    var p = { id: newId(), start: today, end: null, flow: null, note: '', createdAt: now, updatedAt: now };
+    var err = validate(p, null);
+    if (err) { showStatus('err', err); return; }
+    if (!commit(state.periods.concat([p]), '已記錄：' + fmt(today, { year: false, weekday: true }) + ' 開始。')) {
+      showStatus('err', '儲存失敗：瀏覽器不允許儲存，或儲存空間已滿。', [{ label: '再試一次', onClick: guarded(onMainAction) }]);
+    }
+  }
+
+  /* ---------- Dialog helpers ---------- */
+  function openDlg(d) {
+    if (typeof d.showModal === 'function') { if (!d.open) d.showModal(); }
+    else d.setAttribute('open', '');
+  }
+  function closeDlg(d) {
+    if (typeof d.close === 'function') { if (d.open) d.close(); }
+    else d.removeAttribute('open');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
+    b.addEventListener('click', function () { closeDlg(b.closest('dialog')); });
+  });
+
+  /* ---------- End-date dialog ---------- */
+  var endTarget = null;
+  function openEndDialog(p) {
+    endTarget = p.id;
+    var input = $('endDate');
+    input.min = p.start;
+    input.max = state.today;
+    input.value = state.today;
+    var days = durationDays(p.start, state.today);
+    $('endInfo').textContent = '這次從 ' + fmt(p.start, { weekday: true }) + ' 開始，到今天是第 ' + days + ' 天。';
+    setMsg($('endMsg'), '');
+    openDlg($('endDlg'));
+    input.focus();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-set-end]'), function (b) {
+    b.addEventListener('click', function () {
+      $('endDate').value = addDays(state.today, +b.getAttribute('data-set-end'));
+    });
+  });
+  $('endForm').addEventListener('submit', guarded(function (ev) {
+    ev.preventDefault();
+    if (!$('endDlg').open) return;
+    refreshToday();
+    var p = state.periods.filter(function (x) { return x.id === endTarget; })[0];
+    if (!p) { setMsg($('endMsg'), '找不到這筆紀錄，可能已在其他分頁被修改。'); return; }
+    var end = $('endDate').value;
+    if (!end) { setMsg($('endMsg'), '請選擇結束日。'); return; }
+    var c = Object.assign({}, p, { end: end, updatedAt: new Date().toISOString() });
+    var err = validate(c, p.id);
+    if (err) { setMsg($('endMsg'), err); return; }
+    var list = state.periods.map(function (x) { return x.id === p.id ? c : x; });
+    if (commit(list, '已記錄結束日：' + fmt(end, { year: false }) + '，共 ' + durationDays(c.start, end) + ' 天。')) {
+      closeDlg($('endDlg'));
+    } else {
+      setMsg($('endMsg'), SAVE_FAIL);
+    }
+  }));
+
+  /* ---------- Add / edit dialog ---------- */
+  function setFlow(v) {
+    var radios = document.querySelectorAll('input[name="flow"]');
+    Array.prototype.forEach.call(radios, function (r) { r.checked = (r.value === (v || '')); });
+  }
+  function getFlow() {
+    var r = document.querySelector('input[name="flow"]:checked');
+    return r && r.value ? r.value : null;
+  }
+  function openForm(p, presetStart) {
+    state.editingId = p ? p.id : null;
+    $('formTitle').textContent = p ? '編輯紀錄' : '補登紀錄';
+    $('fStart').value = p ? p.start : (presetStart || '');
+    $('fEnd').value = p && p.end ? p.end : '';
+    $('fStart').max = state.today;
+    $('fEnd').max = state.today;
+    setFlow(p ? p.flow : null);
+    $('fNote').value = p ? p.note : '';
+    $('formDelete').hidden = !p;
+    $('confirmBox').hidden = true;
+    setMsg($('formMsg'), '');
+    openDlg($('formDlg'));
+    $('fStart').focus();
+  }
+  $('fEndClear').addEventListener('click', function () { $('fEnd').value = ''; });
+  $('fStart').addEventListener('change', function () { $('fEnd').min = $('fStart').value || ''; });
+
+  $('recForm').addEventListener('submit', guarded(function (ev) {
+    ev.preventDefault();
+    if (!$('formDlg').open) return;
+    refreshToday();
+    var id = state.editingId;
+    var existing = id ? state.periods.filter(function (x) { return x.id === id; })[0] : null;
+    if (id && !existing) { setMsg($('formMsg'), '找不到這筆紀錄，可能已在其他分頁被刪除。'); return; }
+    var now = new Date().toISOString();
+    var c = {
+      id: existing ? existing.id : newId(),
+      start: $('fStart').value,
+      end: $('fEnd').value || null,
+      flow: getFlow(),
+      note: $('fNote').value.trim(),
+      createdAt: existing ? existing.createdAt : now,
+      updatedAt: now
+    };
+    var err = validate(c, id);
+    if (err) { setMsg($('formMsg'), err); return; }
+    var list = existing
+      ? state.periods.map(function (x) { return x.id === id ? c : x; })
+      : state.periods.concat([c]);
+    var msg = (existing ? '已儲存修改：' : '已補登：') + fmtRange(c) + '。';
+    if (commit(list, msg)) {
+      closeDlg($('formDlg'));
+      // Only move the calendar if the saved period is not visible in the current month.
+      var vs = state.viewY + '-' + pad(state.viewM + 1) + '-01';
+      var ve = state.viewY + '-' + pad(state.viewM + 1) + '-31';
+      if (!(c.start <= ve && (c.end || state.today) >= vs)) showMonthOf(c.start);
+    } else {
+      setMsg($('formMsg'), SAVE_FAIL);
+    }
+  }));
+
+  $('formDelete').addEventListener('click', function () {
+    var p = state.periods.filter(function (x) { return x.id === state.editingId; })[0];
+    if (!p) return;
+    $('confirmText').textContent = '確定要刪除「' + fmtRange(p) + '」這筆紀錄嗎？';
+    $('confirmBox').hidden = false;
+    $('confirmNo').focus();
+  });
+  $('confirmNo').addEventListener('click', function () { $('confirmBox').hidden = true; $('formDelete').focus(); });
+  $('confirmYes').addEventListener('click', guarded(function () {
+    var id = state.editingId;
+    var p = state.periods.filter(function (x) { return x.id === id; })[0];
+    if (!p) { closeDlg($('formDlg')); return; }
+    var list = state.periods.filter(function (x) { return x.id !== id; });
+    if (commit(list, '已刪除「' + fmtRange(p) + '」。')) {
+      closeDlg($('formDlg'));
+    } else {
+      setMsg($('formMsg'), '刪除失敗：瀏覽器無法儲存資料。請再試一次。');
+    }
+  }));
+
+  /* ---------- Rendering ---------- */
+  function refreshToday() {
+    var t = localToday();
+    if (t !== state.today) {
+      var first = !state.today;
+      state.today = t;
+      if (!first) render();
+    }
+  }
+  function showMonthOf(date) {
+    state.viewY = +date.slice(0, 4);
+    state.viewM = +date.slice(5, 7) - 1;
+    renderCalendar();
+  }
+  function shiftMonth(k) {
+    var m = state.viewM + k;
+    state.viewY += Math.floor(m / 12);
+    state.viewM = ((m % 12) + 12) % 12;
+    renderCalendar();
+  }
+
+  function renderMain() {
+    var btn = $('mainBtn'), hint = $('mainHint');
+    var open = findOpen();
+    btn.disabled = false;
+    if (open) {
+      btn.textContent = '記錄結束日';
+      var days = durationDays(open.start, state.today);
+      var text = '進行中：' + fmt(open.start, { year: false, weekday: true }) + ' 開始，今天是第 ' + days + ' 天。';
+      if (days > 10) text += '如果其實早就結束了，可以選比較早的日期。';
+      hint.textContent = text;
+    } else if (findCovering(state.today)) {
+      btn.textContent = '今天來了';
+      btn.disabled = true;
+      hint.textContent = '今天已經在紀錄裡了。要修改請點日曆上的日期。';
+    } else {
+      btn.textContent = '今天來了';
+      hint.textContent = '按一下，就會把今天（' + fmt(state.today, { year: false, weekday: true }) + '）記為這次的第一天。';
+    }
+  }
+
+  function renderCalendar() {
+    var y = state.viewY, m = state.viewM;
+    $('calTitle').textContent = y + '年' + (m + 1) + '月';
+    var grid = $('calGrid');
+    grid.textContent = '';
+    WEEKDAYS.forEach(function (w) {
+      var h = document.createElement('div');
+      h.className = 'wd';
+      h.textContent = w;
+      h.setAttribute('aria-hidden', 'true');
+      grid.appendChild(h);
+    });
+    var firstDow = new Date(Date.UTC(y, m, 1)).getUTCDay();
+    var daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    var monthStart = y + '-' + pad(m + 1) + '-01';
+    var monthEnd = y + '-' + pad(m + 1) + '-' + pad(daysInMonth);
+
+    // Map each date in this month to its period (open periods are shown up to today).
+    var byDate = {};
+    state.periods.forEach(function (p) {
+      var last = p.end || state.today;
+      if (last < p.start) return;
+      var from = p.start > monthStart ? p.start : monthStart;
+      var to = last < monthEnd ? last : monthEnd;
+      for (var d = from; d <= to; d = addDays(d, 1)) byDate[d] = p;
+    });
+
+    for (var i = 0; i < firstDow; i++) {
+      var blank = document.createElement('div');
+      blank.className = 'cal-blank';
+      grid.appendChild(blank);
+    }
+    var any = false;
+    for (var day = 1; day <= daysInMonth; day++) {
+      var date = y + '-' + pad(m + 1) + '-' + pad(day);
+      var p = byDate[date];
+      var isToday = date === state.today;
+      var isFuture = date > state.today;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cal-day';
+      b.setAttribute('data-date', date);
+      var label = fmt(date, { year: false, weekday: true });
+      var num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = day;
+      b.appendChild(num);
+      var mark = document.createElement('span');
+      mark.className = 'mark';
+      mark.setAttribute('aria-hidden', 'true');
+      b.appendChild(mark);
+      if (p) {
+        any = true;
+        b.classList.add('is-period');
+        mark.textContent = '●';
+        label += '，經期第 ' + durationDays(p.start, date) + ' 天' + (p.end ? '' : '（進行中）') + '，點一下可修改';
+      }
+      if (isToday) {
+        b.classList.add('is-today');
+        b.setAttribute('aria-current', 'date');
+        var tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.setAttribute('aria-hidden', 'true');
+        tag.textContent = '今天';
+        b.appendChild(tag);
+        label = '今天，' + label;
+      }
+      if (isFuture && !p) {
+        b.classList.add('is-future');
+        b.disabled = true;
+      }
+      b.setAttribute('aria-label', label);
+      grid.appendChild(b);
+    }
+    $('monthEmpty').hidden = any;
+  }
+
+  function renderHistory() {
+    var ul = $('history');
+    ul.textContent = '';
+    $('histEmpty').hidden = state.periods.length > 0;
+    state.periods.forEach(function (p) {   // already newest first
+      var li = document.createElement('li');
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hist-btn';
+      b.setAttribute('data-id', p.id);
+      var r = document.createElement('div');
+      r.className = 'hist-range';
+      r.textContent = fmt(p.start) + ' – ' + (p.end ? fmt(p.end, { year: p.end.slice(0, 4) !== p.start.slice(0, 4) }) : '');
+      if (!p.end) {
+        var badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = '進行中';
+        r.appendChild(badge);
+      }
+      var meta = document.createElement('div');
+      meta.className = 'hist-meta';
+      var parts = [];
+      parts.push(p.end ? '共 ' + durationDays(p.start, p.end) + ' 天' : '目前第 ' + durationDays(p.start, state.today) + ' 天');
+      if (p.flow) parts.push('量：' + p.flow);
+      meta.textContent = parts.join('・');
+      b.appendChild(r);
+      b.appendChild(meta);
+      if (p.note) {
+        var n = document.createElement('div');
+        n.className = 'hist-note';
+        n.textContent = p.note;
+        b.appendChild(n);
+      }
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+  }
+
+  function render() {
+    renderMain();
+    renderCalendar();
+    renderHistory();
+  }
+
+  /* ---------- Events ---------- */
+  $('mainBtn').addEventListener('click', guarded(onMainAction));
+  $('backfillBtn').addEventListener('click', function () { refreshToday(); openForm(null, ''); });
+  $('prevBtn').addEventListener('click', function () { shiftMonth(-1); });
+  $('nextBtn').addEventListener('click', function () { shiftMonth(1); });
+  $('thisBtn').addEventListener('click', function () { refreshToday(); showMonthOf(state.today); });
+  $('calGrid').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.cal-day');
+    if (!b || b.disabled) return;
+    refreshToday();
+    var date = b.getAttribute('data-date');
+    var p = findCovering(date);
+    if (p) openForm(p);
+    else if (date <= state.today) openForm(null, date);
+  });
+  $('history').addEventListener('click', function (ev) {
+    var b = ev.target.closest('.hist-btn');
+    if (!b) return;
+    var p = state.periods.filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
+    if (p) { refreshToday(); openForm(p); }
+  });
+
+  /* ---------- Calendar file (.ics) export ---------- */
+  function icsDate(s) { return s.replace(/-/g, ''); }
+  function buildICS(list) {
+    var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Yueji//Period Tracker//ZH-TW',
+                 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    list.forEach(function (p) {
+      // Ongoing periods are exported as their first day only; export again after recording the end.
+      var last = p.end || p.start;
+      var seq = Math.max(0, Math.floor((Date.parse(p.updatedAt) || 0) / 1000) - 1700000000);
+      lines.push('BEGIN:VEVENT',
+        'UID:' + p.id + '@yueji.local',
+        'DTSTAMP:' + stamp,
+        'SEQUENCE:' + seq,
+        'DTSTART;VALUE=DATE:' + icsDate(p.start),
+        'DTEND;VALUE=DATE:' + icsDate(addDays(last, 1)),   // all-day end is exclusive
+        'SUMMARY:' + (p.end ? '月記' : '月記（開始）'),
+        'TRANSP:TRANSPARENT',
+        'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    return lines.join('\r\n') + '\r\n';
+  }
+  $('icsBtn').addEventListener('click', function () {
+    refreshToday();
+    if (!state.periods.length) { showStatus('info', '還沒有紀錄可以匯出。'); return; }
+    try {
+      var blob = new Blob([buildICS(state.periods)], { type: 'text/calendar;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = '月記-' + icsDate(state.today) + '.ics';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      var open = findOpen();
+      showStatus('ok', '已匯出 ' + state.periods.length + ' 筆紀錄。在手機上打開這個 .ics 檔，就能加入行事曆。' +
+        (open ? '進行中的這次只會先加開始日，記錄結束日後再匯出一次即可更新。' : ''));
+    } catch (e) {
+      showStatus('err', '匯出失敗：這個瀏覽器不允許下載檔案。');
+    }
+  });
+
+  // Another tab changed the records: reload them.
+  window.addEventListener('storage', function (e) {
+    if (e.key !== STORAGE_KEY) return;
+    state.periods = loadPeriods();
+    state.undo = null;
+    render();
+  });
+  // Keep "today" correct if the page stays open past midnight.
+  setInterval(refreshToday, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshToday(); });
+
+  /* ---------- Start ---------- */
+  refreshToday();
+  state.periods = loadPeriods();
+  showMonthOf(state.today);
+  render();
+})();
+</script>
+</body>
+</html>
